@@ -1,11 +1,12 @@
 memory:
   provider: graphiti
-
-plugins:
   graphiti:
     url: https://graphiti.example.com/mcp
-    group_id: xiaoyaner-core
+    group_id: hermes
     timeout: 180
-    prefetch_mode: hybrid
+    prefetch_mode: async
     sync_prefetch_timeout: 2.5
     prefetch_limit: 6
+
+# Bearer token (optional) goes in $HERMES_HOME/.env, never in config.yaml:
+#   GRAPHITI_API_KEY=...

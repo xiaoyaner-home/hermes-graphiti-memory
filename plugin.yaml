@@ -1,5 +1,6 @@
 name: graphiti
-version: 0.1.5
+version: 0.2.0
+requires_hermes: ">=0.23.0"
 description: Standalone Graphiti MemoryProvider and unified recall plugin for Hermes Agent.
 kind: exclusive
 hooks:

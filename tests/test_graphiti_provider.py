@@ -18,9 +18,7 @@ def test_ensure_mcp_url_canonicalizes_trailing_slash():
 
 
 def test_installed_mcp_streamable_http_client_symbol_is_supported():
-    factory, requires_http_client = _streamable_http_client_factory()
-    assert callable(factory)
-    assert isinstance(requires_http_client, bool)
+    assert callable(_streamable_http_client_factory())
 
 
 def test_readonly_smoke_main_fails_when_status_probe_fails(monkeypatch, capsys):
@@ -56,11 +54,16 @@ def test_recall_ignores_untrusted_session_id_and_hermes_home_args(monkeypatch, t
     p.initialize("trusted-sid", platform="cli", hermes_home=str(tmp_path / "trusted"))
     try:
         opened = []
+        (tmp_path / "trusted").mkdir()
+        (tmp_path / "trusted" / "state.db").write_bytes(b"")
         state_mod = types.ModuleType("hermes_state")
 
         class FakeSessionDB:
-            def __init__(self, hermes_home=None):
-                opened.append(hermes_home)
+            def __init__(self, db_path=None, read_only=False):
+                opened.append((str(db_path), read_only))
+
+            def close(self):
+                opened.append("closed")
 
         setattr(state_mod, "SessionDB", FakeSessionDB)
         sys.modules["hermes_state"] = state_mod
@@ -80,7 +83,7 @@ def test_recall_ignores_untrusted_session_id_and_hermes_home_args(monkeypatch, t
             "hermes_home": str(tmp_path / "attacker"),
         }))
         assert out["success"] is True
-        assert opened == [str(tmp_path / "trusted")]
+        assert opened == [(str(tmp_path / "trusted" / "state.db"), True), "closed"]
     finally:
         p.shutdown()
 
@@ -290,14 +293,12 @@ def test_readonly_smoke_preserves_legacy_memory_graphiti_connection_config():
             "graphiti": {
                 "url": "http://legacy/mcp",
                 "group_id": "legacy-core",
-                "headers": {"Authorization": "redacted-test-value"},
             }
         }
     })
 
     assert p._url == "http://legacy/mcp"
     assert p._group_id == "legacy-core"
-    assert p._headers == {"Authorization": "redacted-test-value"}
     assert p._retry_failed_on_start is False
 
 
@@ -469,3 +470,233 @@ def test_install_refuses_existing_non_symlink_plugin_dir(tmp_path):
     assert proc.returncode == 1
     assert "Refusing to replace existing non-symlink plugin path" in proc.stderr
     assert existing.is_dir()
+
+
+# --- Hermes v0.23 compatibility (catalog review of NousResearch/hermes-agent#139328) ---
+
+import asyncio
+import os
+from contextlib import asynccontextmanager
+
+import pytest
+from agent.secret_scope import SECRETS
+
+
+def _install_fake_config_module(monkeypatch, config_path, calls, *, fail=False):
+    pkg = types.ModuleType("hermes_cli")
+    mod = types.ModuleType("hermes_cli.config")
+    mod.get_config_path = lambda: config_path
+
+    def save_config(config, *, merge_existing=False, **kwargs):
+        if fail:
+            raise RuntimeError("config writer refused")
+        calls.append((config, merge_existing))
+
+    mod.save_config = save_config
+    monkeypatch.setitem(sys.modules, "hermes_cli", pkg)
+    monkeypatch.setitem(sys.modules, "hermes_cli.config", mod)
+
+
+def test_save_config_merges_through_hermes_writer_and_drops_secrets(monkeypatch, tmp_path):
+    calls = []
+    _install_fake_config_module(monkeypatch, tmp_path / "config.yaml", calls)
+    original = "model:\n  default: keep-me\n"
+    (tmp_path / "config.yaml").write_text(original)
+    p = GraphitiMemoryProvider({})
+
+    p.save_config({"timeout": "90", "prefetch_mode": "async", "api_key": "s3cret"}, str(tmp_path))
+
+    assert calls == [({"memory": {"graphiti": {"timeout": "90", "prefetch_mode": "async"}}}, True)]
+    assert (tmp_path / "config.yaml").read_text() == original
+
+
+def test_save_config_raises_instead_of_writing_a_fallback(monkeypatch, tmp_path):
+    _install_fake_config_module(monkeypatch, tmp_path / "config.yaml", [], fail=True)
+    original = "model:\n  default: keep-me\n"
+    (tmp_path / "config.yaml").write_text(original)
+
+    with pytest.raises(RuntimeError):
+        GraphitiMemoryProvider({}).save_config({"timeout": "90"}, str(tmp_path))
+    assert (tmp_path / "config.yaml").read_text() == original
+
+
+def test_save_config_refuses_a_home_other_than_the_active_profile(monkeypatch, tmp_path):
+    calls = []
+    _install_fake_config_module(monkeypatch, tmp_path / "active" / "config.yaml", calls)
+    with pytest.raises(ValueError):
+        GraphitiMemoryProvider({}).save_config({"timeout": "90"}, str(tmp_path / "other"))
+    assert calls == []
+
+
+def test_transport_uses_mcp2_client_with_httpx2_headers_and_timeout(monkeypatch):
+    import __init__ as plugin
+
+    seen = {}
+
+    class FakeAsyncClient:
+        def __init__(self, *, headers=None, timeout=None):
+            seen["headers"], seen["timeout"] = headers, timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    @asynccontextmanager
+    async def fake_streamable_http_client(url, *, http_client=None):
+        seen["url"], seen["client"] = url, http_client
+        yield ("read", "write", "session-id-callback")
+
+    monkeypatch.setitem(sys.modules, "httpx2", types.SimpleNamespace(AsyncClient=FakeAsyncClient))
+    monkeypatch.setattr(plugin, "_streamable_http_client_factory", lambda: fake_streamable_http_client)
+
+    async def run():
+        async with plugin._streamable_http_connection("http://g/mcp", headers={"Authorization": "Bearer t"}, timeout=7.0) as streams:
+            return streams
+
+    assert asyncio.run(run()) == ("read", "write")
+    assert seen["url"] == "http://g/mcp"
+    assert seen["headers"] == {"Authorization": "Bearer t"}
+    assert seen["timeout"] == 7.0
+    assert isinstance(seen["client"], FakeAsyncClient)
+
+
+def test_pyproject_declares_mcp2_with_upper_bound():
+    text = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+    assert '"mcp>=2,<3"' in text
+
+
+def test_auth_token_comes_from_declared_secret_not_config_headers(tmp_path, monkeypatch):
+    monkeypatch.setitem(SECRETS, "GRAPHITI_API_KEY", "tok-123")
+    p = GraphitiMemoryProvider({
+        "mcp_servers": {"graphiti": {"url": "http://g/mcp", "headers": {"Authorization": "from-config"}}},
+        "memory": {"graphiti": {"url": "http://g/mcp", "retry_failed_on_start": False}},
+    })
+    assert p._headers == {}
+    p._call_tool_sync = lambda tool, args: {"ok": True}
+    p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
+    try:
+        assert p._headers == {"Authorization": "Bearer tok-123"}
+    finally:
+        p.shutdown()
+    schema = {f["key"]: f for f in p.get_config_schema()}
+    assert schema["api_key"]["secret"] is True
+    assert schema["api_key"]["env_var"] == "GRAPHITI_API_KEY"
+
+
+def test_url_is_not_taken_from_mcp_servers_section():
+    p = GraphitiMemoryProvider({"mcp_servers": {"graphiti": {"url": "http://elsewhere/mcp"}}})
+    assert p._url == ""
+    assert p.is_available() is False
+
+
+def test_defaults_are_generic_and_prompt_makes_no_rollback_claim():
+    p = GraphitiMemoryProvider({"memory": {"graphiti": {"url": "http://g/mcp"}}})
+    assert p._group_id == "hermes"
+    text = json.dumps(p.get_tool_schemas()) + p.system_prompt_block()
+    assert "Xiaoyaner" not in text
+    assert "rolled back" not in text and "raw_refs" not in text
+
+
+def test_initialize_binds_config_from_the_profile_home(tmp_path, monkeypatch):
+    monkeypatch.delenv("GRAPHITI_MCP_URL", raising=False)
+    monkeypatch.delenv("GRAPHITI_GROUP_ID", raising=False)
+    (tmp_path / "config.yaml").write_text(
+        "memory:\n  provider: graphiti\n  graphiti:\n    url: http://profile/mcp\n    group_id: profile-ns\n"
+        "    retry_failed_on_start: false\n"
+    )
+    p = GraphitiMemoryProvider()
+    p._call_tool_sync = lambda tool, args: {"ok": True}
+    p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
+    try:
+        assert p._url == "http://profile/mcp"
+        assert p._group_id == "profile-ns"
+        assert p._failed_dir == tmp_path / "memory-failed" / "graphiti"
+    finally:
+        p.shutdown()
+
+
+def test_session_recall_opens_profile_db_read_only_without_touching_environ(monkeypatch, tmp_path):
+    (tmp_path / "state.db").write_bytes(b"")
+    opened = []
+    state_mod = types.ModuleType("hermes_state")
+
+    class FakeSessionDB:
+        def __init__(self, db_path=None, read_only=False):
+            opened.append((db_path, read_only))
+
+        def close(self):
+            opened.append("closed")
+
+    state_mod.SessionDB = FakeSessionDB
+    monkeypatch.setitem(sys.modules, "hermes_state", state_mod)
+    search_mod = types.ModuleType("tools.session_search_tool")
+    search_mod.session_search = lambda **kwargs: json.dumps({"success": True, "data": []})
+    monkeypatch.setitem(sys.modules, "tools.session_search_tool", search_mod)
+    monkeypatch.delenv("HERMES_HOME", raising=False)
+
+    p = GraphitiMemoryProvider({"memory": {"graphiti": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p._call_tool_sync = lambda tool, args: {"ok": True}
+    p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
+    try:
+        out = json.loads(p.handle_tool_call("recall", {"query": "q", "sources": ["session_fts"]}))
+    finally:
+        p.shutdown()
+    assert out["success"] is True
+    assert opened == [(tmp_path / "state.db", True), "closed"]
+    assert "HERMES_HOME" not in os.environ
+
+
+def test_non_primary_contexts_do_not_write(tmp_path):
+    p = GraphitiMemoryProvider({"memory": {"graphiti": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p._call_tool_sync = lambda tool, args: {"ok": True}
+    queued = []
+    p._enqueue_add_memory = lambda *a, **k: queued.append(a)
+    p.initialize("sid", platform="cron", hermes_home=str(tmp_path), agent_context="cron")
+    try:
+        p.sync_turn("a question long enough", "an answer long enough")
+        p.on_memory_write("add", "memory", "fact")
+        p.on_session_end([{"role": "user", "content": "hello there"}])
+    finally:
+        p.shutdown()
+    assert queued == []
+
+
+def test_session_recall_prefers_storage_interface_reader(monkeypatch, tmp_path):
+    (tmp_path / "state.db").write_bytes(b"")
+    events = []
+
+    class Reader:
+        def ready(self):
+            events.append("ready")
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def open_persistence_reader(target):
+        events.append(("open", target))
+        yield Reader()
+        events.append("closed")
+
+    pa = types.ModuleType("persistence_assembly")
+    pa.open_persistence_reader = open_persistence_reader
+    monkeypatch.setitem(sys.modules, "persistence_assembly", pa)
+    search_mod = types.ModuleType("tools.session_search_tool")
+
+    def session_search(query="", role_filter=None, limit=None, db=None, current_session_id=None, persistence=None):
+        assert db is None and isinstance(persistence, Reader)
+        return json.dumps({"success": True, "data": []})
+
+    search_mod.session_search = session_search
+    monkeypatch.setitem(sys.modules, "tools.session_search_tool", search_mod)
+
+    p = GraphitiMemoryProvider({"memory": {"graphiti": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p._call_tool_sync = lambda tool, args: {"ok": True}
+    p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
+    try:
+        out = json.loads(p.handle_tool_call("recall", {"query": "q", "sources": ["session_fts"]}))
+    finally:
+        p.shutdown()
+    assert out["success"] is True
+    assert events == [("open", tmp_path / "state.db"), "ready", "closed"]
