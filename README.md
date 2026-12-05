@@ -34,6 +34,7 @@ hermes memory setup          # pick "graphiti", enter the URL and optional token
 Or symlink a checkout as the active profile's user memory plugin:
 
 ```bash
+mkdir -p "$HERMES_HOME/plugins"
 ln -s "$PWD" "$HERMES_HOME/plugins/graphiti"
 hermes config set memory.provider graphiti
 ```

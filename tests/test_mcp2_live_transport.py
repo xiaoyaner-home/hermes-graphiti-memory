@@ -19,12 +19,6 @@ from agent.secret_scope import SECRETS
 from __init__ import GraphitiMemoryProvider
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @pytest.fixture()
 def graphiti_like_server():
     seen_auth: list[str] = []
@@ -52,21 +46,25 @@ def graphiti_like_server():
             seen_auth.append(headers.get(b"authorization", b"").decode())
         await app(scope, receive, send)
 
-    port = _free_port()
-    config = uvicorn.Config(auth_spy, host="127.0.0.1", port=port, log_level="warning", lifespan="on")
+    # Bind once and hand the socket to uvicorn so no other process can take the port.
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    config = uvicorn.Config(auth_spy, log_level="warning", lifespan="on")
     srv = uvicorn.Server(config)
-    thread = threading.Thread(target=srv.run, daemon=True)
-    thread.start()
-    for _ in range(100):
-        if srv.started:
-            break
-        time.sleep(0.05)
-    assert srv.started
+    thread = threading.Thread(target=srv.run, kwargs={"sockets": [sock]}, daemon=True)
     try:
+        thread.start()
+        for _ in range(100):
+            if srv.started:
+                break
+            time.sleep(0.05)
+        assert srv.started
         yield f"http://127.0.0.1:{port}/mcp", seen_auth
     finally:
         srv.should_exit = True
         thread.join(timeout=5)
+        sock.close()
 
 
 def test_provider_round_trips_over_real_mcp2_transport(graphiti_like_server, tmp_path, monkeypatch):
