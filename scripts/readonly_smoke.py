@@ -28,15 +28,16 @@ _READ_ONLY_SETTINGS = {
 def create_readonly_provider(config: dict[str, Any] | None = None) -> GraphitiMemoryProvider:
     """Create a provider with every automatic write/replay path disabled."""
     root_config = copy.deepcopy(config if config is not None else _load_config())
-    plugins = root_config.setdefault("plugins", {})
-    graphiti = plugins.get("graphiti")
-    if not isinstance(graphiti, dict) or not graphiti:
-        memory = root_config.get("memory") or {}
-        legacy = memory.get("graphiti") if isinstance(memory, dict) else {}
-        graphiti = copy.deepcopy(legacy) if isinstance(legacy, dict) else {}
-        plugins["graphiti"] = graphiti
+    memory = root_config.get("memory")
+    if not isinstance(memory, dict):
+        memory = root_config["memory"] = {}
+    graphiti = memory.get("graphiti")
+    if not isinstance(graphiti, dict):
+        graphiti = memory["graphiti"] = {}
     graphiti.update(_READ_ONLY_SETTINGS)
-    return GraphitiMemoryProvider(root_config)
+    provider = GraphitiMemoryProvider(root_config)
+    provider.bind_secrets()
+    return provider
 
 
 def run_readonly_smoke(
@@ -74,7 +75,7 @@ def main() -> int:
     if not provider.is_available():
         raise SystemExit(
             "provider unavailable: configure GRAPHITI_MCP_URL or "
-            "plugins.graphiti.url and install mcp SDK"
+            "memory.graphiti.url and install the MCP SDK 2.x"
         )
     result = run_readonly_smoke(provider)
     print(json.dumps(result, ensure_ascii=False))

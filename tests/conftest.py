@@ -1,10 +1,12 @@
 from __future__ import annotations
-import sys, types
+import sys, threading, types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# Minimal stand-ins for the Hermes modules the provider imports. Real-Hermes
+# behavior is covered by scripts/hermes_contract_smoke.py.
 agent = types.ModuleType("agent")
 memory_provider_mod = types.ModuleType("agent.memory_provider")
 class MemoryProvider:
@@ -19,9 +21,20 @@ class MemoryProvider:
     def get_tool_schemas(self): return []
     def handle_tool_call(self, tool_name, args, **kwargs): raise NotImplementedError
     def shutdown(self): pass
+def spawn_context_thread(target, *, name, daemon=True, args=(), kwargs=None):
+    return threading.Thread(target=target, args=args, kwargs=kwargs, name=name, daemon=daemon)
 memory_provider_mod.MemoryProvider = MemoryProvider
+memory_provider_mod.spawn_context_thread = spawn_context_thread
 sys.modules.setdefault("agent", agent)
 sys.modules.setdefault("agent.memory_provider", memory_provider_mod)
+
+secret_scope_mod = types.ModuleType("agent.secret_scope")
+SECRETS: dict[str, str] = {}
+def get_secret(name, default=None):
+    return SECRETS.get(name, default)
+secret_scope_mod.get_secret = get_secret
+secret_scope_mod.SECRETS = SECRETS
+sys.modules.setdefault("agent.secret_scope", secret_scope_mod)
 
 tools = types.ModuleType("tools")
 registry_mod = types.ModuleType("tools.registry")
