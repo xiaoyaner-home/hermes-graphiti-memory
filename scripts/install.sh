@@ -2,7 +2,7 @@
 set -euo pipefail
 : "${HERMES_HOME:=${HOME}/.hermes}"
 mkdir -p "$HERMES_HOME/plugins"
-TARGET="$HERMES_HOME/plugins/graphiti"
+TARGET="$HERMES_HOME/plugins/graphiti-memory"
 SOURCE="$(pwd)"
 if [ -e "$TARGET" ] && [ ! -L "$TARGET" ]; then
   cat >&2 <<EOF
@@ -15,5 +15,5 @@ EOF
   exit 1
 fi
 ln -sfn "$SOURCE" "$TARGET"
-echo "Installed graphiti memory plugin symlink at $TARGET -> $SOURCE"
-echo "Set memory.provider=graphiti and configure GRAPHITI_MCP_URL before use."
+echo "Installed graphiti-memory plugin symlink at $TARGET -> $SOURCE"
+echo "Run: hermes memory setup  (pick graphiti-memory, enter the MCP URL)"

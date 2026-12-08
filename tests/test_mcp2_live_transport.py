@@ -70,7 +70,7 @@ def graphiti_like_server():
 def test_provider_round_trips_over_real_mcp2_transport(graphiti_like_server, tmp_path, monkeypatch):
     url, seen_auth = graphiti_like_server
     monkeypatch.setitem(SECRETS, "GRAPHITI_API_KEY", "tok-live")
-    p = GraphitiMemoryProvider({"memory": {"graphiti": {
+    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {
         "url": url, "group_id": "core", "retry_failed_on_start": False, "timeout": 20,
     }}})
     assert p.is_available()

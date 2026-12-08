@@ -1,8 +1,8 @@
 memory:
-  provider: graphiti
-  graphiti:
+  provider: graphiti-memory
+  graphiti-memory:
     url: https://graphiti.example.com/mcp
-    group_id: hermes
+    # group_id: hermes-default   # blank = hermes-<profile>; same value in several profiles = shared
     timeout: 180
     prefetch_mode: async
     sync_prefetch_timeout: 2.5

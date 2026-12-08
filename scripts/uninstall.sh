@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${HERMES_HOME:=${HOME}/.hermes}"
-TARGET="$HERMES_HOME/plugins/graphiti"
+TARGET="$HERMES_HOME/plugins/graphiti-memory"
 if [ -L "$TARGET" ]; then
   rm "$TARGET"
   echo "Removed $TARGET"
