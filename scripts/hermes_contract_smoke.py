@@ -8,7 +8,7 @@ Run with the Python of a Hermes install, from anywhere:
 It uses a throwaway HERMES_HOME and checks, against Hermes' own code:
 
 1. the plugin loads through Hermes' memory-provider loader and subclasses the real ABC;
-2. ``save_config`` merges into ``memory.graphiti`` and keeps every other config section;
+2. ``save_config`` merges into ``memory.graphiti-memory`` and keeps every other config section;
 3. ``initialize`` binds config, failed-write dir and the declared secret from the profile home;
 4. ``recall`` session search opens the profile's real state.db read-only and leaves
    ``os.environ`` untouched;
@@ -37,10 +37,10 @@ def main() -> int:
         os.environ.pop(key, None)
     plugins = home / "plugins"
     plugins.mkdir(parents=True)
-    (plugins / "graphiti").symlink_to(PLUGIN_DIR)
+    (plugins / "graphiti-memory").symlink_to(PLUGIN_DIR)
     (home / "config.yaml").write_text(
-        "model:\n  default: keep-me\nmemory:\n  provider: graphiti\n"
-        "  graphiti:\n    url: http://127.0.0.1:9/mcp\n    group_id: contract-ns\n"
+        "model:\n  default: keep-me\nmemory:\n  provider: graphiti-memory\n"
+        "  graphiti-memory:\n    url: http://127.0.0.1:9/mcp\n    group_id: contract-ns\n"
         "    retry_failed_on_start: false\n",
         encoding="utf-8",
     )
@@ -51,10 +51,10 @@ def main() -> int:
     from agent.memory_provider import MemoryProvider
     from plugins.memory import load_memory_provider
 
-    provider = load_memory_provider("graphiti")
-    assert provider is not None, "Hermes' loader did not return the graphiti provider"
+    provider = load_memory_provider("graphiti-memory")
+    assert provider is not None, "Hermes' loader did not return the graphiti-memory provider"
     assert isinstance(provider, MemoryProvider)
-    assert provider.name == "graphiti"
+    assert provider.name == "graphiti-memory"
     results["loader"] = type(provider).__module__
 
     provider.save_config({"timeout": "90", "api_key": "must-not-land"}, str(home))
@@ -62,22 +62,22 @@ def main() -> int:
 
     saved = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))
     assert saved["model"]["default"] == "keep-me", saved
-    assert saved["memory"]["provider"] == "graphiti", saved
-    assert str(saved["memory"]["graphiti"]["timeout"]) == "90", saved
-    assert saved["memory"]["graphiti"]["group_id"] == "contract-ns", saved
+    assert saved["memory"]["provider"] == "graphiti-memory", saved
+    assert str(saved["memory"]["graphiti-memory"]["timeout"]) == "90", saved
+    assert saved["memory"]["graphiti-memory"]["group_id"] == "contract-ns", saved
     assert "must-not-land" not in (home / "config.yaml").read_text(encoding="utf-8")
-    results["save_config"] = saved["memory"]["graphiti"]
+    results["save_config"] = saved["memory"]["graphiti-memory"]
 
     from agent.secret_scope import build_profile_secret_scope, reset_secret_scope, set_secret_scope
 
     token = set_secret_scope(build_profile_secret_scope(home), profile_home=str(home))
     try:
-        fresh = load_memory_provider("graphiti")
+        fresh = load_memory_provider("graphiti-memory")
         fresh._call_tool_sync = lambda tool, args, **kw: {"status": "ok"}
         fresh.initialize("contract-sid", platform="cli", hermes_home=str(home))
         assert fresh._url == "http://127.0.0.1:9/mcp"
         assert fresh._group_id == "contract-ns"
-        assert fresh._failed_dir == home / "memory-failed" / "graphiti"
+        assert fresh._failed_dir == home / "memory-failed" / "graphiti-memory"
         assert fresh._headers == {"Authorization": "Bearer tok-contract"}
         results["initialize"] = {"group_id": fresh._group_id, "auth_header": "Bearer ***"}
 
@@ -100,7 +100,7 @@ def main() -> int:
         results["recall_session"] = {"success": out["success"], "errors": out["errors"], "hit": True}
         fresh.shutdown()
 
-        cron = load_memory_provider("graphiti")
+        cron = load_memory_provider("graphiti-memory")
         cron._call_tool_sync = lambda tool, args, **kw: {"status": "ok"}
         queued: list = []
         cron._enqueue_add_memory = lambda *a, **k: queued.append(a)

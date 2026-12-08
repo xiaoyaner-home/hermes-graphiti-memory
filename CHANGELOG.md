@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+
+Follow-up to the plugin-catalog review of `a71eea0f`.
+
+- Rename the provider, manifest, config section and install dir to `graphiti-memory`
+  (`graphiti` is another catalog plugin's provider name). Settings now live under
+  `memory.graphiti-memory`; the `plugins.graphiti` / `memory.graphiti` sections are no
+  longer read.
+- Default `group_id` is per profile: `hermes-<profile>` (`hermes-default` for the
+  default profile). Sharing memory across profiles takes an explicit `group_id`.
+- Drop the `GRAPHITI_MCP_URL` / `GRAPHITI_GROUP_ID` process-environment overrides; URL
+  and namespace come only from the profile's `config.yaml`. The token is still the
+  declared secret `GRAPHITI_API_KEY`, read with `get_secret`.
+
+Upgrading from 0.2.x: see "Upgrading from 0.2.x" in the README.
+
 ## 0.2.0 - 2026-12-05
 
 Hermes v0.23 compatibility, following the plugin-catalog review.

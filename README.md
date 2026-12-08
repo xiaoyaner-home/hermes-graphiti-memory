@@ -19,7 +19,7 @@ Hermes has three distinct health signals for this plugin:
 1. **Plugin registry:** Graphiti is an `exclusive` provider plugin, so a registry
    listing may correctly show `runtime_enabled=false`. That does **not** mean the
    selected memory provider is inactive.
-2. **Memory-provider activation:** `memory.provider: graphiti` selects and
+2. **Memory-provider activation:** `memory.provider: graphiti-memory` selects and
    initializes Graphiti for Hermes memory lifecycle calls.
 3. **Backend end-to-end:** only a successful real MCP `get_status` plus a
    read-only search proves that Hermes can reach your Graphiti backend.
@@ -28,37 +28,37 @@ Hermes has three distinct health signals for this plugin:
 
 ```bash
 hermes plugins install xiaoyaner-home/hermes-graphiti-memory
-hermes memory setup          # pick "graphiti", enter the URL and optional token
+hermes memory setup          # pick "graphiti-memory", enter the URL and optional token
 ```
 
 Or symlink a checkout as the active profile's user memory plugin:
 
 ```bash
 mkdir -p "$HERMES_HOME/plugins"
-ln -s "$PWD" "$HERMES_HOME/plugins/graphiti"
-hermes config set memory.provider graphiti
+ln -s "$PWD" "$HERMES_HOME/plugins/graphiti-memory"
+hermes config set memory.provider graphiti-memory
 ```
 
 `scripts/install.sh` creates the same symlink and refuses to replace an existing
-real directory at `$HERMES_HOME/plugins/graphiti`. Move that directory aside
+real directory at `$HERMES_HOME/plugins/graphiti-memory`. Move that directory aside
 first, for example:
 
 ```bash
-mv "$HERMES_HOME/plugins/graphiti" "$HERMES_HOME/plugins/graphiti.backup.$(date +%Y%m%d%H%M%S)"
+mv "$HERMES_HOME/plugins/graphiti-memory" "$HERMES_HOME/plugins/graphiti-memory.backup.$(date +%Y%m%d%H%M%S)"
 bash scripts/install.sh
 ```
 
 ## Configuration
 
-Non-secret settings live under `memory.graphiti` in the profile's `config.yaml`
+Non-secret settings live under `memory.graphiti-memory` in the profile's `config.yaml`
 (`hermes memory setup` writes them there through Hermes' own config writer):
 
 ```yaml
 memory:
-  provider: graphiti
-  graphiti:
+  provider: graphiti-memory
+  graphiti-memory:
     url: https://graphiti.example.com/mcp
-    group_id: hermes
+    # group_id: hermes-default   # see "Namespaces" below
     timeout: 180
     # Graphiti search may take tens of seconds. Async prefetch keeps the user
     # turn responsive and makes a completed result eligible for a later turn.
@@ -79,10 +79,23 @@ profile-scoped `get_secret`, never from `config.yaml`:
 GRAPHITI_API_KEY=...
 ```
 
-Environment overrides: `GRAPHITI_MCP_URL`, `GRAPHITI_GROUP_ID`.
+Every setting comes from the profile's own `config.yaml` (and the token from its
+`.env`); the plugin reads no other environment variables, so profiles never pick
+up each other's endpoint or namespace.
 
-Settings written by `0.1.x` under `plugins.graphiti` are still read;
-`memory.graphiti` wins where both exist.
+### Namespaces
+
+Without `group_id`, each profile writes to and recalls from its own Graphiti
+group, `hermes-<profile>` (`hermes-default` for the default profile). To let
+several profiles share memory, set the same `group_id` in each of them.
+
+### Upgrading from 0.2.x
+
+0.3.0 renames the provider to `graphiti-memory` (the name `graphiti` belongs to
+another catalog plugin). Move the plugin directory to
+`$HERMES_HOME/plugins/graphiti-memory`, rename the `memory.graphiti` section to
+`memory.graphiti-memory`, set `memory.provider: graphiti-memory`, and set
+`group_id: hermes` explicitly if you want to keep the old shared namespace.
 
 ### What it sends and stores
 
@@ -92,7 +105,7 @@ Settings written by `0.1.x` under `plugins.graphiti` are still read;
 - Automatic writes run only for the primary agent; subagent, cron and flush
   contexts never write.
 - When a write fails, its payload is kept under
-  `$HERMES_HOME/memory-failed/graphiti/` so `graphiti_memory(action="replay_failed")`
+  `$HERMES_HOME/memory-failed/graphiti-memory/` so `graphiti_memory(action="replay_failed")`
   (or the next start, when `retry_failed_on_start` is on) can resend it.
 - `recall` reads this profile's session history read-only. It does not change
   the session store or the process environment.
@@ -127,7 +140,7 @@ HERMES_SRC=/path/to/hermes-agent /path/to/hermes/venv/bin/python scripts/hermes_
 Optional read-only smoke against a configured Graphiti MCP server:
 
 ```bash
-GRAPHITI_MCP_URL=... python scripts/readonly_smoke.py
+HERMES_HOME=/path/to/profile python scripts/readonly_smoke.py
 ```
 
 `readonly_smoke.py` only calls MCP `get_status` and `search_memory_facts`. It

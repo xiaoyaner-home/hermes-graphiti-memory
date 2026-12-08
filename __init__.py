@@ -2,7 +2,8 @@
 
 Connects Hermes' MemoryProvider lifecycle to a user-operated Graphiti MCP
 server over MCP Streamable HTTP. Installed as a user memory provider under
-``$HERMES_HOME/plugins/graphiti`` and selected with ``memory.provider: graphiti``.
+``$HERMES_HOME/plugins/graphiti-memory`` and selected with
+``memory.provider: graphiti-memory``.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ import hashlib
 import inspect
 import json
 import logging
-import os
 import queue
 import re
 import threading
@@ -57,9 +57,9 @@ async def _streamable_http_connection(
             yield read, write
 
 
-_DEFAULT_GROUP_ID = "hermes"
+_PROVIDER_NAME = "graphiti-memory"
+_GROUP_ID_PREFIX = "hermes"
 _API_KEY_ENV = "GRAPHITI_API_KEY"
-_CONFIG_SECTIONS = (("plugins", "graphiti"), ("memory", "graphiti"))  # later wins
 _NON_PRIMARY_CONTEXTS = frozenset({"subagent", "cron", "flush"})
 _DEFAULT_TIMEOUT = 180
 _DEFAULT_PREFETCH_LIMIT = 6
@@ -89,13 +89,37 @@ def _load_config(hermes_home: str | Path | None = None) -> dict:
 
 
 def _provider_section(root_cfg: dict) -> dict:
-    """Merge ``plugins.graphiti`` (legacy) under ``memory.graphiti`` (Hermes' provider section)."""
-    merged: dict = {}
-    for keys in _CONFIG_SECTIONS:
-        section = _cfg_get(root_cfg, *keys, default=None)
-        if isinstance(section, dict):
-            merged.update(section)
-    return merged
+    """This provider's settings: ``memory.graphiti-memory`` in the profile's config.yaml."""
+    section = _cfg_get(root_cfg, "memory", _PROVIDER_NAME, default=None)
+    return dict(section) if isinstance(section, dict) else {}
+
+
+def _resolve_home(hermes_home: str | Path | None = None) -> Path | None:
+    if hermes_home:
+        return Path(hermes_home)
+    try:
+        from hermes_constants import get_hermes_home
+
+        return get_hermes_home()
+    except Exception:
+        return None
+
+
+def _default_group_id(hermes_home: str | Path | None = None) -> str:
+    """Per-profile default namespace: ``hermes-<profile>``.
+
+    ``<profile>`` is the directory name under ``.../profiles/<name>``, else
+    ``default``. Sharing one group across profiles takes an explicit
+    ``group_id`` in each profile's config.
+    """
+    home = _resolve_home(hermes_home)
+    profile = "default"
+    if home is not None:
+        resolved = home.expanduser()
+        if resolved.parent.name == "profiles" and resolved.name:
+            profile = resolved.name
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", profile).strip("-") or "default"
+    return f"{_GROUP_ID_PREFIX}-{slug}"
 
 
 def _cfg_get(cfg: dict, *keys: str, default=None):
@@ -179,13 +203,13 @@ class GraphitiMemoryProvider(MemoryProvider):
         self._stop = object()
         self._writer: threading.Thread | None = None
 
-    def _apply_config(self, root_cfg: dict) -> None:
-        """Bind non-secret settings from one profile's config (env vars override)."""
+    def _apply_config(self, root_cfg: dict, hermes_home: str | Path | None = None) -> None:
+        """Bind non-secret settings from one profile's config.yaml (no process-env overrides)."""
         self._root_cfg = root_cfg or {}
         self._cfg = _provider_section(self._root_cfg)
 
-        self._url = _ensure_mcp_url(os.getenv("GRAPHITI_MCP_URL") or str(self._cfg.get("url") or ""))
-        self._group_id = os.getenv("GRAPHITI_GROUP_ID") or str(self._cfg.get("group_id") or "") or _DEFAULT_GROUP_ID
+        self._url = _ensure_mcp_url(str(self._cfg.get("url") or ""))
+        self._group_id = str(self._cfg.get("group_id") or "") or _default_group_id(hermes_home)
         self._timeout = int(self._cfg.get("timeout", _DEFAULT_TIMEOUT))
         self._prefetch_limit = int(self._cfg.get("prefetch_limit", _DEFAULT_PREFETCH_LIMIT))
         self._prefetch_mode = str(self._cfg.get("prefetch_mode", _DEFAULT_PREFETCH_MODE)).strip().lower()
@@ -210,14 +234,14 @@ class GraphitiMemoryProvider(MemoryProvider):
         if self._cfg.get("failed_write_dir"):
             failed_dir = Path(str(self._cfg["failed_write_dir"])).expanduser()
         elif hermes_home:
-            failed_dir = Path(hermes_home) / "memory-failed" / "graphiti"
+            failed_dir = Path(hermes_home) / "memory-failed" / _PROVIDER_NAME
         else:
             try:
                 from hermes_constants import get_hermes_home
 
-                failed_dir = get_hermes_home() / "memory-failed" / "graphiti"
+                failed_dir = get_hermes_home() / "memory-failed" / _PROVIDER_NAME
             except Exception:
-                failed_dir = Path.home() / ".hermes" / "memory-failed" / "graphiti"
+                failed_dir = Path.home() / ".hermes" / "memory-failed" / _PROVIDER_NAME
         self._failed_dir = failed_dir
         self._failed_succeeded_dir = failed_dir / "succeeded"
 
@@ -231,7 +255,7 @@ class GraphitiMemoryProvider(MemoryProvider):
 
     @property
     def name(self) -> str:
-        return "graphiti"
+        return _PROVIDER_NAME
 
     def is_available(self) -> bool:
         if not self._url:
@@ -246,14 +270,16 @@ class GraphitiMemoryProvider(MemoryProvider):
 
     def unavailable_reason(self) -> str:
         if not self._url:
-            return "Set GRAPHITI_MCP_URL or memory.graphiti.url to your Graphiti MCP endpoint."
+            return "Set memory.graphiti-memory.url to your Graphiti MCP endpoint (hermes memory setup)."
         return "Install the MCP Python SDK 2.x (mcp>=2,<3)."
 
     def initialize(self, session_id: str, **kwargs) -> None:
         self._hermes_home = str(kwargs.get("hermes_home") or "")
         if self._hermes_home and not self._explicit_config:
             # Bind every setting and path to the profile this instance serves.
-            self._apply_config(_load_config(self._hermes_home))
+            self._apply_config(_load_config(self._hermes_home), self._hermes_home)
+        elif self._hermes_home and not str(self._cfg.get("group_id") or ""):
+            self._group_id = _default_group_id(self._hermes_home)
         self._set_failed_dir(self._hermes_home or None)
         self.bind_secrets()
         self._writes_enabled = kwargs.get("agent_context") not in _NON_PRIMARY_CONTEXTS
@@ -286,19 +312,19 @@ class GraphitiMemoryProvider(MemoryProvider):
 
         The API key is a declared secret (stored in ``.env``, read with
         ``get_secret``); the rest are non-secret settings under
-        ``memory.graphiti`` in config.yaml.
+        ``memory.graphiti-memory`` in config.yaml.
         """
         return [
-            {"key": "url", "description": "Graphiti MCP Streamable HTTP URL (canonical /mcp endpoint)", "required": True, "env_var": "GRAPHITI_MCP_URL"},
+            {"key": "url", "description": "Graphiti MCP Streamable HTTP URL (canonical /mcp endpoint)", "required": True},
             {"key": "api_key", "description": "Bearer token for the Graphiti MCP endpoint (leave blank if it needs none)", "secret": True, "env_var": _API_KEY_ENV},
-            {"key": "group_id", "description": "Default Graphiti group/namespace", "default": _DEFAULT_GROUP_ID, "env_var": "GRAPHITI_GROUP_ID"},
+            {"key": "group_id", "description": "Graphiti group/namespace (blank = per-profile hermes-<profile>; set the same value in several profiles to share)"},
             {"key": "timeout", "description": "MCP call timeout seconds", "default": str(_DEFAULT_TIMEOUT)},
             {"key": "prefetch_mode", "description": "Automatic recall mode", "default": _DEFAULT_PREFETCH_MODE, "choices": ["async", "sync", "hybrid"]},
             {"key": "prefetch_limit", "description": "Max Graphiti facts/nodes in automatic recall", "default": str(_DEFAULT_PREFETCH_LIMIT)},
         ]
 
     def save_config(self, values: Dict[str, Any], hermes_home: str) -> None:
-        """Merge non-secret setup values into ``memory.graphiti`` of the profile's config.yaml.
+        """Merge non-secret setup values into ``memory.graphiti-memory`` of the profile's config.yaml.
 
         Goes through Hermes' own config writer (``merge_existing=True``) so every
         other section is preserved; any failure raises instead of writing a
@@ -312,7 +338,7 @@ class GraphitiMemoryProvider(MemoryProvider):
         target = Path(hermes_home).expanduser().resolve() / "config.yaml"
         if get_config_path().expanduser().resolve() != target:
             raise ValueError(f"refusing to write {target}: it is not the active profile's config.yaml")
-        save_config({"memory": {"graphiti": values}}, merge_existing=True)
+        save_config({"memory": {_PROVIDER_NAME: values}}, merge_existing=True)
 
     def system_prompt_block(self) -> str:
         return (
