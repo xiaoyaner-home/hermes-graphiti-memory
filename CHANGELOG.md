@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 - 2026-12-12
+
+Follow-up to the plugin-catalog review of `350d5f67`.
+
+- Rename the provider, manifest, config section, install dir and failed-write spool
+  to `graphiti-mcp-memory`, because the catalog name `graphiti-memory` is held by an
+  earlier submission. Settings now live under `memory.graphiti-mcp-memory`.
+- No behavior change otherwise; the default `group_id` stays `hermes-<profile>`.
+
+Upgrading from 0.3.x: see "Upgrading" in the README.
+
 ## 0.3.0 - 2026-12-08
 
 Follow-up to the plugin-catalog review of `a71eea0f`.

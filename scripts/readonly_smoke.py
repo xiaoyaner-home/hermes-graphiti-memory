@@ -31,9 +31,9 @@ def create_readonly_provider(config: dict[str, Any] | None = None) -> GraphitiMe
     memory = root_config.get("memory")
     if not isinstance(memory, dict):
         memory = root_config["memory"] = {}
-    graphiti = memory.get("graphiti-memory")
+    graphiti = memory.get("graphiti-mcp-memory")
     if not isinstance(graphiti, dict):
-        graphiti = memory["graphiti-memory"] = {}
+        graphiti = memory["graphiti-mcp-memory"] = {}
     graphiti.update(_READ_ONLY_SETTINGS)
     provider = GraphitiMemoryProvider(root_config)
     provider.bind_secrets()
@@ -74,7 +74,7 @@ def main() -> int:
     provider = create_readonly_provider()
     if not provider.is_available():
         raise SystemExit(
-            "provider unavailable: configure memory.graphiti-memory.url "
+            "provider unavailable: configure memory.graphiti-mcp-memory.url "
             "and install the MCP SDK 2.x"
         )
     result = run_readonly_smoke(provider)

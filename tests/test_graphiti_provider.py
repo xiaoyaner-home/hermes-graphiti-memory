@@ -38,7 +38,7 @@ def test_readonly_smoke_main_fails_when_status_probe_fails(monkeypatch, capsys):
 
 
 def test_tool_schemas_expose_graphiti_memory_and_recall():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     schemas = {s["name"]: s for s in p.get_tool_schemas()}
     assert {"graphiti_memory", "recall"}.issubset(schemas)
     recall_props = schemas["recall"]["parameters"]["properties"]
@@ -49,7 +49,7 @@ def test_tool_schemas_expose_graphiti_memory_and_recall():
 
 
 def test_recall_ignores_untrusted_session_id_and_hermes_home_args(monkeypatch, tmp_path):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
     p._call_tool_sync = lambda tool, args: {"ok": True}
     p.initialize("trusted-sid", platform="cli", hermes_home=str(tmp_path / "trusted"))
     try:
@@ -89,7 +89,7 @@ def test_recall_ignores_untrusted_session_id_and_hermes_home_args(monkeypatch, t
 
 
 def test_initialize_records_profile_scoped_hermes_home(tmp_path):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
     p._call_tool_sync = lambda tool, args: {"ok": True}
     p.initialize("sid-1", platform="cli", hermes_home=str(tmp_path), user_id="u")
     try:
@@ -101,7 +101,7 @@ def test_initialize_records_profile_scoped_hermes_home(tmp_path):
 
 
 def test_sync_turn_accepts_messages_and_enqueues_clean_episode():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "auto_sync_turns": True}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "auto_sync_turns": True}}})
     queued = []
     p._enqueue_add_memory = lambda name, body, desc, uuid=None: queued.append((name, body, desc, uuid))
     p.sync_turn("hello <memory-context>secret</memory-context> world", "assistant reply", session_id="s", messages=[{"role": "user", "content": "x"}])
@@ -111,7 +111,7 @@ def test_sync_turn_accepts_messages_and_enqueues_clean_episode():
 
 
 def test_graphiti_memory_search_facts_uses_group_and_limit():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "group_id": "core", "prefetch_limit": 6}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "group_id": "core", "prefetch_limit": 6}}})
     calls = []
     p._call_tool_sync = lambda tool, args: calls.append((tool, args)) or {"facts": [{"fact": "ok"}]}
     out = json.loads(p.handle_tool_call("graphiti_memory", {"action": "search_facts", "query": "q", "max_facts": 2}))
@@ -120,7 +120,7 @@ def test_graphiti_memory_search_facts_uses_group_and_limit():
 
 
 def test_graphiti_memory_get_episodes_translates_to_current_mcp_schema():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "group_id": "core"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "group_id": "core"}}})
     calls = []
     p._call_tool_sync = lambda tool, args: calls.append((tool, args)) or {"episodes": []}
 
@@ -135,7 +135,7 @@ def test_graphiti_memory_get_episodes_translates_to_current_mcp_schema():
 
 
 def test_recall_fuses_graph_and_session_search(monkeypatch):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "group_id": "core"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "group_id": "core"}}})
     p._graph_recall_for_tool = lambda query, depth, provenance: ("Graphiti recalled long-term memory:\nFacts:\n- remembered", {}, None)
 
     mod = types.ModuleType("tools.session_search_tool")
@@ -161,7 +161,7 @@ def test_recall_fuses_graph_and_session_search(monkeypatch):
 
 
 def test_recall_propagates_nested_session_failure(monkeypatch):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     mod = types.ModuleType("tools.session_search_tool")
     setattr(mod, "session_search", lambda **kwargs: json.dumps({
         "success": False,
@@ -179,7 +179,7 @@ def test_recall_propagates_nested_session_failure(monkeypatch):
 
 
 def test_recall_deep_graph_includes_facts_and_nodes(monkeypatch):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     calls = []
 
     async def fake_call(tool, args, *, timeout=None):
@@ -200,7 +200,7 @@ def test_recall_deep_graph_includes_facts_and_nodes(monkeypatch):
 
 
 def test_recall_surfaces_structured_mcp_error_instead_of_silent_empty_success():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "timeout": 90}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "timeout": 90}}})
 
     async def fake_call(tool, args, *, timeout=None):
         return {"error": "Fact search timed out after 57.0s"}
@@ -218,7 +218,7 @@ def test_recall_surfaces_structured_mcp_error_instead_of_silent_empty_success():
 
 
 def test_standard_explicit_recall_allows_observed_graphiti_latency():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {
         "url": "http://g/mcp",
         "timeout": 120,
         "sync_prefetch_timeout": 2.5,
@@ -242,7 +242,7 @@ def test_standard_explicit_recall_allows_observed_graphiti_latency():
 
 
 def test_background_prefetch_uses_full_provider_timeout():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {
         "url": "http://g/mcp",
         "timeout": 90,
         "sync_prefetch_timeout": 2.5,
@@ -257,7 +257,7 @@ def test_background_prefetch_uses_full_provider_timeout():
 
 
 def test_failed_write_spool_and_replay(tmp_path):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "failed_write_dir": str(tmp_path)}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "failed_write_dir": str(tmp_path)}}})
     path = p._spool_failed_write({"name": "n", "group_id": "g"}, RuntimeError("boom"))
     assert path and path.exists()
     assert p._list_failed_writes()["count"] == 1
@@ -270,7 +270,7 @@ def test_failed_write_spool_and_replay(tmp_path):
 def test_readonly_smoke_provider_disables_all_automatic_write_paths(tmp_path):
     p = readonly_smoke.create_readonly_provider({
         "memory": {
-            "graphiti-memory": {
+            "graphiti-mcp-memory": {
                 "url": "http://g/mcp",
                 "failed_write_dir": str(tmp_path),
                 "auto_sync_turns": True,
@@ -290,7 +290,7 @@ def test_readonly_smoke_provider_disables_all_automatic_write_paths(tmp_path):
 def test_readonly_smoke_preserves_memory_section_connection_config():
     p = readonly_smoke.create_readonly_provider({
         "memory": {
-            "graphiti-memory": {
+            "graphiti-mcp-memory": {
                 "url": "http://legacy/mcp",
                 "group_id": "legacy-core",
             }
@@ -311,7 +311,7 @@ def test_readonly_smoke_never_initializes_replays_writes_or_changes_spool(tmp_pa
 
     p = readonly_smoke.create_readonly_provider({
         "memory": {
-            "graphiti-memory": {
+            "graphiti-mcp-memory": {
                 "url": "http://g/mcp",
                 "group_id": "core",
                 "failed_write_dir": str(spool),
@@ -353,7 +353,7 @@ def test_readonly_smoke_never_initializes_replays_writes_or_changes_spool(tmp_pa
 
 
 def test_queue_prefetch_does_not_guess_or_rewrite_query():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     captured = []
     p._build_recall_context = lambda q: captured.append(q) or "ctx"
     p.queue_prefetch("exact query", session_id="s")
@@ -369,7 +369,7 @@ def test_queue_prefetch_does_not_guess_or_rewrite_query():
 
 
 def test_late_prefetch_cannot_overwrite_newer_session_context():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     q1_started = threading.Event()
     release_q1 = threading.Event()
 
@@ -400,7 +400,7 @@ def test_late_prefetch_cannot_overwrite_newer_session_context():
 
 
 def test_queue_prefetch_skips_query_already_cached_for_session():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     p._prefetch_cache["s"] = ("same query", "ctx")
     called = []
     p._build_recall_context = lambda query: called.append(query) or "duplicate"
@@ -413,7 +413,7 @@ def test_queue_prefetch_skips_query_already_cached_for_session():
 
 
 def test_prefetch_cache_is_session_scoped_and_consumed_by_next_turn():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "prefetch_mode": "async"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "prefetch_mode": "async"}}})
     with p._prefetch_lock:
         p._prefetch_cache["s"] = ("old query", "old context")
         p._prefetch_cache["other"] = ("other query", "other context")
@@ -457,7 +457,7 @@ def test_parse_mcp2_unwraps_single_result_envelope():
 
 def test_install_refuses_existing_non_symlink_plugin_dir(tmp_path):
     hermes_home = tmp_path / "hermes"
-    existing = hermes_home / "plugins" / "graphiti-memory"
+    existing = hermes_home / "plugins" / "graphiti-mcp-memory"
     existing.mkdir(parents=True)
     proc = subprocess.run(
         ["bash", "scripts/install.sh"],
@@ -506,7 +506,7 @@ def test_save_config_merges_through_hermes_writer_and_drops_secrets(monkeypatch,
 
     p.save_config({"timeout": "90", "prefetch_mode": "async", "api_key": "s3cret"}, str(tmp_path))
 
-    assert calls == [({"memory": {"graphiti-memory": {"timeout": "90", "prefetch_mode": "async"}}}, True)]
+    assert calls == [({"memory": {"graphiti-mcp-memory": {"timeout": "90", "prefetch_mode": "async"}}}, True)]
     assert (tmp_path / "config.yaml").read_text() == original
 
 
@@ -571,7 +571,7 @@ def test_auth_token_comes_from_declared_secret_not_config_headers(tmp_path, monk
     monkeypatch.setitem(SECRETS, "GRAPHITI_API_KEY", "tok-123")
     p = GraphitiMemoryProvider({
         "mcp_servers": {"graphiti": {"url": "http://g/mcp", "headers": {"Authorization": "from-config"}}},
-        "memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}},
+        "memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}},
     })
     assert p._headers == {}
     p._call_tool_sync = lambda tool, args: {"ok": True}
@@ -592,7 +592,7 @@ def test_url_is_not_taken_from_mcp_servers_section():
 
 
 def test_defaults_are_generic_and_prompt_makes_no_rollback_claim():
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp"}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp"}}})
     assert p._group_id.startswith("hermes-")
     text = json.dumps(p.get_tool_schemas()) + p.system_prompt_block()
     assert "Xiaoyaner" not in text
@@ -601,7 +601,7 @@ def test_defaults_are_generic_and_prompt_makes_no_rollback_claim():
 
 def test_initialize_binds_config_from_the_profile_home(tmp_path, monkeypatch):
     (tmp_path / "config.yaml").write_text(
-        "memory:\n  provider: graphiti-memory\n  graphiti-memory:\n    url: http://profile/mcp\n    group_id: profile-ns\n"
+        "memory:\n  provider: graphiti-mcp-memory\n  graphiti-mcp-memory:\n    url: http://profile/mcp\n    group_id: profile-ns\n"
         "    retry_failed_on_start: false\n"
     )
     p = GraphitiMemoryProvider()
@@ -610,7 +610,7 @@ def test_initialize_binds_config_from_the_profile_home(tmp_path, monkeypatch):
     try:
         assert p._url == "http://profile/mcp"
         assert p._group_id == "profile-ns"
-        assert p._failed_dir == tmp_path / "memory-failed" / "graphiti-memory"
+        assert p._failed_dir == tmp_path / "memory-failed" / "graphiti-mcp-memory"
     finally:
         p.shutdown()
 
@@ -634,7 +634,7 @@ def test_session_recall_opens_profile_db_read_only_without_touching_environ(monk
     monkeypatch.setitem(sys.modules, "tools.session_search_tool", search_mod)
     monkeypatch.delenv("HERMES_HOME", raising=False)
 
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
     p._call_tool_sync = lambda tool, args: {"ok": True}
     p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
     try:
@@ -647,7 +647,7 @@ def test_session_recall_opens_profile_db_read_only_without_touching_environ(monk
 
 
 def test_non_primary_contexts_do_not_write(tmp_path):
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
     p._call_tool_sync = lambda tool, args: {"ok": True}
     queued = []
     p._enqueue_add_memory = lambda *a, **k: queued.append(a)
@@ -689,7 +689,7 @@ def test_session_recall_prefers_storage_interface_reader(monkeypatch, tmp_path):
     search_mod.session_search = session_search
     monkeypatch.setitem(sys.modules, "tools.session_search_tool", search_mod)
 
-    p = GraphitiMemoryProvider({"memory": {"graphiti-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
+    p = GraphitiMemoryProvider({"memory": {"graphiti-mcp-memory": {"url": "http://g/mcp", "retry_failed_on_start": False}}})
     p._call_tool_sync = lambda tool, args: {"ok": True}
     p.initialize("sid", platform="cli", hermes_home=str(tmp_path))
     try:
@@ -707,7 +707,7 @@ def test_provider_name_is_unique_and_matches_manifest():
     import yaml
     manifest = yaml.safe_load((Path(__file__).resolve().parents[1] / "plugin.yaml").read_text())
     p = GraphitiMemoryProvider({})
-    assert p.name == manifest["name"] == "graphiti-memory"
+    assert p.name == manifest["name"] == "graphiti-mcp-memory"
 
 
 def test_default_group_id_is_per_profile(tmp_path):
@@ -719,7 +719,7 @@ def test_default_group_id_is_per_profile(tmp_path):
     ]:
         home.mkdir(parents=True, exist_ok=True)
         (home / "config.yaml").write_text(
-            "memory:\n  provider: graphiti-memory\n  graphiti-memory:\n    url: http://g/mcp\n"
+            "memory:\n  provider: graphiti-mcp-memory\n  graphiti-mcp-memory:\n    url: http://g/mcp\n"
             "    retry_failed_on_start: false\n"
         )
         p = GraphitiMemoryProvider()
@@ -737,7 +737,7 @@ def test_explicit_group_id_shares_across_profiles(tmp_path):
         home = tmp_path / "profiles" / name
         home.mkdir(parents=True)
         (home / "config.yaml").write_text(
-            "memory:\n  graphiti-memory:\n    url: http://g/mcp\n    group_id: team\n"
+            "memory:\n  graphiti-mcp-memory:\n    url: http://g/mcp\n    group_id: team\n"
             "    retry_failed_on_start: false\n"
         )
         p = GraphitiMemoryProvider()
@@ -754,7 +754,7 @@ def test_process_env_does_not_override_profile_config(monkeypatch, tmp_path):
     home = tmp_path / "profiles" / "mine"
     home.mkdir(parents=True)
     (home / "config.yaml").write_text(
-        "memory:\n  graphiti-memory:\n    url: http://mine/mcp\n    retry_failed_on_start: false\n"
+        "memory:\n  graphiti-mcp-memory:\n    url: http://mine/mcp\n    retry_failed_on_start: false\n"
     )
     p = GraphitiMemoryProvider()
     p._call_tool_sync = lambda tool, args: {"ok": True}
