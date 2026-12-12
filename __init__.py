@@ -2,8 +2,8 @@
 
 Connects Hermes' MemoryProvider lifecycle to a user-operated Graphiti MCP
 server over MCP Streamable HTTP. Installed as a user memory provider under
-``$HERMES_HOME/plugins/graphiti-memory`` and selected with
-``memory.provider: graphiti-memory``.
+``$HERMES_HOME/plugins/graphiti-mcp-memory`` and selected with
+``memory.provider: graphiti-mcp-memory``.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ async def _streamable_http_connection(
             yield read, write
 
 
-_PROVIDER_NAME = "graphiti-memory"
+_PROVIDER_NAME = "graphiti-mcp-memory"
 _GROUP_ID_PREFIX = "hermes"
 _API_KEY_ENV = "GRAPHITI_API_KEY"
 _NON_PRIMARY_CONTEXTS = frozenset({"subagent", "cron", "flush"})
@@ -89,7 +89,7 @@ def _load_config(hermes_home: str | Path | None = None) -> dict:
 
 
 def _provider_section(root_cfg: dict) -> dict:
-    """This provider's settings: ``memory.graphiti-memory`` in the profile's config.yaml."""
+    """This provider's settings: ``memory.graphiti-mcp-memory`` in the profile's config.yaml."""
     section = _cfg_get(root_cfg, "memory", _PROVIDER_NAME, default=None)
     return dict(section) if isinstance(section, dict) else {}
 
@@ -270,7 +270,7 @@ class GraphitiMemoryProvider(MemoryProvider):
 
     def unavailable_reason(self) -> str:
         if not self._url:
-            return "Set memory.graphiti-memory.url to your Graphiti MCP endpoint (hermes memory setup)."
+            return "Set memory.graphiti-mcp-memory.url to your Graphiti MCP endpoint (hermes memory setup)."
         return "Install the MCP Python SDK 2.x (mcp>=2,<3)."
 
     def initialize(self, session_id: str, **kwargs) -> None:
@@ -291,7 +291,7 @@ class GraphitiMemoryProvider(MemoryProvider):
         self._chat_name = kwargs.get("chat_name") or ""
         self._thread_id = kwargs.get("thread_id") or ""
         if self._writer is None or not self._writer.is_alive():
-            self._writer = spawn_context_thread(self._writer_loop, name="graphiti-memory-writer")
+            self._writer = spawn_context_thread(self._writer_loop, name="graphiti-mcp-memory-writer")
             self._writer.start()
         if self._retry_failed_on_start and self._writes_enabled:
             spawn_context_thread(
@@ -312,7 +312,7 @@ class GraphitiMemoryProvider(MemoryProvider):
 
         The API key is a declared secret (stored in ``.env``, read with
         ``get_secret``); the rest are non-secret settings under
-        ``memory.graphiti-memory`` in config.yaml.
+        ``memory.graphiti-mcp-memory`` in config.yaml.
         """
         return [
             {"key": "url", "description": "Graphiti MCP Streamable HTTP URL (canonical /mcp endpoint)", "required": True},
@@ -324,7 +324,7 @@ class GraphitiMemoryProvider(MemoryProvider):
         ]
 
     def save_config(self, values: Dict[str, Any], hermes_home: str) -> None:
-        """Merge non-secret setup values into ``memory.graphiti-memory`` of the profile's config.yaml.
+        """Merge non-secret setup values into ``memory.graphiti-mcp-memory`` of the profile's config.yaml.
 
         Goes through Hermes' own config writer (``merge_existing=True``) so every
         other section is preserved; any failure raises instead of writing a

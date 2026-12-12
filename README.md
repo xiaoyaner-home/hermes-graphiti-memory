@@ -11,7 +11,7 @@ It defaults to no URL, so nothing is sent anywhere until you configure an endpoi
 
 | Plugin | Hermes Agent | MCP Python SDK |
 |---|---|---|
-| `0.2.x` | `>= 0.23.0` (checked on v0.23.0 and v0.23.6) | `>=2,<3` |
+| `0.2.x`–`0.4.x` | `>= 0.23.0` (checked on v0.23.0, v0.23.6 and v1.0.2) | `>=2,<3` |
 | `0.1.x` | v0.19 – v0.20 | 1.x or 2.x |
 
 Hermes has three distinct health signals for this plugin:
@@ -19,7 +19,7 @@ Hermes has three distinct health signals for this plugin:
 1. **Plugin registry:** Graphiti is an `exclusive` provider plugin, so a registry
    listing may correctly show `runtime_enabled=false`. That does **not** mean the
    selected memory provider is inactive.
-2. **Memory-provider activation:** `memory.provider: graphiti-memory` selects and
+2. **Memory-provider activation:** `memory.provider: graphiti-mcp-memory` selects and
    initializes Graphiti for Hermes memory lifecycle calls.
 3. **Backend end-to-end:** only a successful real MCP `get_status` plus a
    read-only search proves that Hermes can reach your Graphiti backend.
@@ -28,35 +28,35 @@ Hermes has three distinct health signals for this plugin:
 
 ```bash
 hermes plugins install xiaoyaner-home/hermes-graphiti-memory
-hermes memory setup          # pick "graphiti-memory", enter the URL and optional token
+hermes memory setup          # pick "graphiti-mcp-memory", enter the URL and optional token
 ```
 
 Or symlink a checkout as the active profile's user memory plugin:
 
 ```bash
 mkdir -p "$HERMES_HOME/plugins"
-ln -s "$PWD" "$HERMES_HOME/plugins/graphiti-memory"
-hermes config set memory.provider graphiti-memory
+ln -s "$PWD" "$HERMES_HOME/plugins/graphiti-mcp-memory"
+hermes config set memory.provider graphiti-mcp-memory
 ```
 
 `scripts/install.sh` creates the same symlink and refuses to replace an existing
-real directory at `$HERMES_HOME/plugins/graphiti-memory`. Move that directory aside
+real directory at `$HERMES_HOME/plugins/graphiti-mcp-memory`. Move that directory aside
 first, for example:
 
 ```bash
-mv "$HERMES_HOME/plugins/graphiti-memory" "$HERMES_HOME/plugins/graphiti-memory.backup.$(date +%Y%m%d%H%M%S)"
+mv "$HERMES_HOME/plugins/graphiti-mcp-memory" "$HERMES_HOME/plugins/graphiti-mcp-memory.backup.$(date +%Y%m%d%H%M%S)"
 bash scripts/install.sh
 ```
 
 ## Configuration
 
-Non-secret settings live under `memory.graphiti-memory` in the profile's `config.yaml`
+Non-secret settings live under `memory.graphiti-mcp-memory` in the profile's `config.yaml`
 (`hermes memory setup` writes them there through Hermes' own config writer):
 
 ```yaml
 memory:
-  provider: graphiti-memory
-  graphiti-memory:
+  provider: graphiti-mcp-memory
+  graphiti-mcp-memory:
     url: https://graphiti.example.com/mcp
     # group_id: hermes-default   # see "Namespaces" below
     timeout: 180
@@ -89,13 +89,20 @@ Without `group_id`, each profile writes to and recalls from its own Graphiti
 group, `hermes-<profile>` (`hermes-default` for the default profile). To let
 several profiles share memory, set the same `group_id` in each of them.
 
-### Upgrading from 0.2.x
+### Upgrading
 
-0.3.0 renames the provider to `graphiti-memory` (the name `graphiti` belongs to
-another catalog plugin). Move the plugin directory to
-`$HERMES_HOME/plugins/graphiti-memory`, rename the `memory.graphiti` section to
-`memory.graphiti-memory`, set `memory.provider: graphiti-memory`, and set
-`group_id: hermes` explicitly if you want to keep the old shared namespace.
+**From 0.3.x (`graphiti-memory`).** 0.4.0 renames the provider to
+`graphiti-mcp-memory` so it has its own catalog name. Move the plugin directory to
+`$HERMES_HOME/plugins/graphiti-mcp-memory`, rename the `memory.graphiti-memory`
+section to `memory.graphiti-mcp-memory`, set `memory.provider: graphiti-mcp-memory`,
+and move `$HERMES_HOME/memory-failed/graphiti-memory/` to
+`$HERMES_HOME/memory-failed/graphiti-mcp-memory/` if it holds pending writes.
+The default `group_id` (`hermes-<profile>`) is unchanged, so existing memory stays
+reachable.
+
+**From 0.2.x (`graphiti`).** Do the same moves starting from
+`$HERMES_HOME/plugins/graphiti` and `memory.graphiti`, and set `group_id: hermes`
+explicitly if you want to keep the old shared namespace.
 
 ### What it sends and stores
 
@@ -105,7 +112,7 @@ another catalog plugin). Move the plugin directory to
 - Automatic writes run only for the primary agent; subagent, cron and flush
   contexts never write.
 - When a write fails, its payload is kept under
-  `$HERMES_HOME/memory-failed/graphiti-memory/` so `graphiti_memory(action="replay_failed")`
+  `$HERMES_HOME/memory-failed/graphiti-mcp-memory/` so `graphiti_memory(action="replay_failed")`
   (or the next start, when `retry_failed_on_start` is on) can resend it.
 - `recall` reads this profile's session history read-only. It does not change
   the session store or the process environment.
